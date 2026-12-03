@@ -10,6 +10,7 @@ from collections import Counter
 
 import config
 import validate
+from devices import compute_status
 
 log = logging.getLogger("app.ingest")
 
@@ -100,5 +101,24 @@ class Ingestor:
                                          "room": d.room, "type": d.type, "data": data})
 
     def on_status_input(self, d, now: int):
-        """상태에 영향을 주는 입력이 왔을 때 즉시 재판정 (타이머를 기다리지 않는다)."""
-        pass
+        """상태에 영향을 주는 입력(status 메시지 · 데이터)이 오면 타이머를 기다리지 않고 바로 재판정."""
+        self.refresh_status(d, now)
+
+    def refresh_status(self, d, now: int):
+        """판정 결과가 바뀌었을 때만 SSE status 이벤트를 보낸다. 1초 타이머(tick)도 이 함수를 쓴다."""
+        st = compute_status(d, now)
+        if st != d.status:
+            log.info("상태 %s: %s → %s", d.device_id, d.status, st)
+            d.status = st
+            if self.hub:
+                self.hub.publish("status", {"device_id": d.device_id, "status": st, "at": now})
+
+    async def ticker(self):
+        """백그라운드 타이머: stale 판정(데이터가 '안 오는 것' 은 메시지로 알 수 없다) + door 120초 판정."""
+        while True:
+            await asyncio.sleep(config.STATUS_TICK_S)
+            now = config.now_ms()
+            for d in self.registry.all():
+                self.refresh_status(d, now)
+            if self.alerts:
+                self.alerts.tick(self.registry, now)

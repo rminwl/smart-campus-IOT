@@ -10,10 +10,12 @@ from pydantic import BaseModel
 
 import auth
 import config
+from alerts import AlertEngine
 from db import Database, DbWriter
 from devices import Registry
 from ingest import Ingestor
 from mqtt_bridge import MqttBridge
+from sse import Hub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("app")
@@ -35,11 +37,14 @@ async def lifespan(app: FastAPI):
     S.db = Database(config.DB_PATH)
     S.writer = DbWriter(S.db)
     S.registry = Registry()
+    S.hub = Hub()
     seen = await asyncio.to_thread(S.db.load_seen)
-    S.ingest = Ingestor(S.registry, S.writer, seen)
+    S.alerts = AlertEngine(S.writer, S.hub, await asyncio.to_thread(S.db.load_alerts))
+    S.ingest = Ingestor(S.registry, S.writer, seen, hub=S.hub, alerts=S.alerts)
     S.bridge = MqttBridge(loop, S.ingest.enqueue)
     tasks = [asyncio.create_task(S.writer.run(), name="db-writer"),
-             asyncio.create_task(S.ingest.run(), name="ingest")]
+             asyncio.create_task(S.ingest.run(), name="ingest"),
+             asyncio.create_task(S.ingest.ticker(), name="ticker")]
     S.bridge.start()
     log.info("시작: prefix=%s, 복원한 reading %d건", config.TOPIC_PREFIX, sum(len(v) for v in seen.values()))
     yield
@@ -94,6 +99,12 @@ async def readings(device_id: str = Query(..., min_length=1),
         raise HTTPException(404, "없는 기기")
     items, more = await asyncio.to_thread(S.db.query_readings, device_id, frm, to, after, limit)
     return {"items": items, "next": str(items[-1]["seq"]) if more and items else None}
+
+
+@api.get("/alerts")
+async def alerts(frm: int | None = Query(None, alias="from"), to: int | None = Query(None),
+                 user: dict = Depends(auth.current_user)):
+    return {"items": S.alerts.query(frm, to)}
 
 
 @api.get("/stats")
