@@ -4,13 +4,16 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import auth
 import config
+import sse
 from alerts import AlertEngine
+from commands import CommandService
 from db import Database, DbWriter
 from devices import Registry
 from ingest import Ingestor
@@ -42,6 +45,8 @@ async def lifespan(app: FastAPI):
     S.alerts = AlertEngine(S.writer, S.hub, await asyncio.to_thread(S.db.load_alerts))
     S.ingest = Ingestor(S.registry, S.writer, seen, hub=S.hub, alerts=S.alerts)
     S.bridge = MqttBridge(loop, S.ingest.enqueue)
+    S.commands = CommandService(S.bridge)
+    S.ingest.commands = S.commands
     tasks = [asyncio.create_task(S.writer.run(), name="db-writer"),
              asyncio.create_task(S.ingest.run(), name="ingest"),
              asyncio.create_task(S.ingest.ticker(), name="ticker")]
@@ -105,6 +110,39 @@ async def readings(device_id: str = Query(..., min_length=1),
 async def alerts(frm: int | None = Query(None, alias="from"), to: int | None = Query(None),
                  user: dict = Depends(auth.current_user)):
     return {"items": S.alerts.query(frm, to)}
+
+
+@api.get("/latest")
+async def latest(user: dict = Depends(auth.current_user)):
+    """(계약 밖 추가 API) 대시보드 첫 화면용: 기기별 마지막 정상 data."""
+    now = config.now_ms()
+    return [{**d.public(now), "data": d.latest} for d in S.registry.all()]
+
+
+@api.post("/devices/{device_id}/commands")
+async def command(device_id: str, body: dict = Body(...),
+                  idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+                  user: dict = Depends(auth.require_manager)):
+    dev = S.registry.get(device_id)
+    if dev is None:
+        raise HTTPException(404, "없는 기기")
+    if dev.type != "vent":
+        raise HTTPException(422, "명령은 vent 기기만 받을 수 있습니다")
+    action = body.get("action")
+    if action not in ("on", "off"):
+        raise HTTPException(422, "action 은 on 또는 off")
+    return await S.commands.execute(dev, action, idempotency_key)
+
+
+@api.get("/events")
+async def events(request: Request, token: str | None = Query(None)):
+    """SSE — 브라우저 EventSource 는 헤더를 못 붙이므로 ?token= 쿼리로만 인증한다."""
+    auth.verify(token)
+    q = S.hub.subscribe()
+    now = config.now_ms()
+    initial = [sse.fmt("status", {"device_id": d.device_id, "status": d.status, "at": now}) for d in S.registry.all()]
+    return StreamingResponse(S.hub.stream(q, request, initial), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @api.get("/stats")
