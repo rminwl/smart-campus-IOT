@@ -1,0 +1,108 @@
+"""FastAPI 앱: REST(/api/v1) + SSE + 정적 대시보드. uvicorn 단일 프로세스."""
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+import auth
+import config
+from db import Database, DbWriter
+from devices import Registry
+from ingest import Ingestor
+from mqtt_bridge import MqttBridge
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("app")
+
+
+class State:
+    pass
+
+
+S = State()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if not config.TOPIC_PREFIX:
+        raise RuntimeError("TOPIC_PREFIX 환경 변수가 필요합니다 (예: inu/s84d8)")
+    loop = asyncio.get_running_loop()
+    Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    S.db = Database(config.DB_PATH)
+    S.writer = DbWriter(S.db)
+    S.registry = Registry()
+    seen = await asyncio.to_thread(S.db.load_seen)
+    S.ingest = Ingestor(S.registry, S.writer, seen)
+    S.bridge = MqttBridge(loop, S.ingest.enqueue)
+    tasks = [asyncio.create_task(S.writer.run(), name="db-writer"),
+             asyncio.create_task(S.ingest.run(), name="ingest")]
+    S.bridge.start()
+    log.info("시작: prefix=%s, 복원한 reading %d건", config.TOPIC_PREFIX, sum(len(v) for v in seen.values()))
+    yield
+    S.bridge.stop()
+    for t in tasks:
+        t.cancel()
+
+
+app = FastAPI(title="Smart Campus IoT", lifespan=lifespan, docs_url="/api/v1/docs",
+              openapi_url="/api/v1/openapi.json")
+api = APIRouter(prefix="/api/v1")
+
+
+class LoginIn(BaseModel):
+    username: str
+    password: str
+
+
+@api.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@api.post("/auth/login")
+async def login(body: LoginIn):
+    role = auth.authenticate(body.username, body.password)
+    if role is None:
+        raise HTTPException(401, "아이디 또는 비밀번호가 틀렸습니다")
+    return {"access_token": auth.issue(body.username, role), "token_type": "bearer", "role": role}
+
+
+@api.get("/devices")
+async def devices(user: dict = Depends(auth.current_user)):
+    now = config.now_ms()
+    return [d.public(now) for d in S.registry.all()]
+
+
+@api.get("/readings")
+async def readings(device_id: str = Query(..., min_length=1),
+                   frm: int | None = Query(None, alias="from"),
+                   to: int | None = Query(None),
+                   limit: int = Query(config.READINGS_LIMIT_DEFAULT, ge=1, le=config.READINGS_LIMIT_MAX),
+                   cursor: str | None = Query(None),
+                   user: dict = Depends(auth.current_user)):
+    after = None
+    if cursor:
+        # 커서 = 이 페이지 마지막 seq. 다음 페이지는 seq > 커서 (seq 오름차순이라 겹치거나 빠지지 않는다)
+        if not cursor.isdigit():
+            raise HTTPException(422, "잘못된 cursor")
+        after = int(cursor)
+    if S.registry.get(device_id) is None and not await asyncio.to_thread(S.db.has_device, device_id):
+        raise HTTPException(404, "없는 기기")
+    items, more = await asyncio.to_thread(S.db.query_readings, device_id, frm, to, after, limit)
+    return {"items": items, "next": str(items[-1]["seq"]) if more and items else None}
+
+
+@api.get("/stats")
+async def stats(user: dict = Depends(auth.current_user)):
+    """(계약 밖 추가 API) 수집 카운터 — 버린 메시지 수 · 중복 수 · 쓰기 대기열."""
+    return {"ingest": dict(S.ingest.stats), "write_queue": S.writer.q.qsize(), "written": S.writer.written,
+            "mqtt_connected": S.bridge.connected}
+
+
+app.include_router(api)
+# API 라우트를 먼저 등록하고, 정적 파일은 맨 마지막에 "/" 로 mount 한다 (API 경로를 가리지 않도록)
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")
