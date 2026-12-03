@@ -1,1 +1,41 @@
-<!doctype html><title>placeholder</title>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스마트 캠퍼스 IoT</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<section id="login-view" class="login" hidden>
+  <form id="login-form" class="card">
+    <h1>스마트 캠퍼스 IoT</h1>
+    <label>아이디 <input name="username" autocomplete="username" required></label>
+    <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">로그인</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</section>
+
+<section id="main-view" hidden>
+  <header class="top">
+    <h1>스마트 캠퍼스 IoT</h1>
+    <span id="conn" class="pill">연결 중…</span>
+    <span class="spacer"></span>
+    <span id="who"></span>
+    <button id="logout" class="ghost">로그아웃</button>
+  </header>
+  <main class="layout">
+    <div>
+      <h2>공간별 현황</h2>
+      <div id="rooms" class="rooms"></div>
+    </div>
+    <aside>
+      <h2>경보 <span id="alert-count" class="muted"></span></h2>
+      <ul id="alerts" class="alerts"></ul>
+    </aside>
+  </main>
+</section>
+<script src="/app.js"></script>
+</body>
+</html>
