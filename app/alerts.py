@@ -82,8 +82,14 @@ class AlertEngine:
         if state == "open":
             self.door_open_since.setdefault(did, now)          # 이미 열려 있으면 처음 열린 시각 유지
         else:
-            self.door_open_since.pop(did, None)
+            t0 = self.door_open_since.pop(did, None)
             ep = self.episodes.get((did, "door_open_long"))
+            # 120초가 지났는데 타이머가 아직 못 봤다 (예: 호스트 절전으로 VM 이 멈췄다가 깨어나
+            # closed 가 tick 보다 먼저 처리됨) → 구간은 실제로 있었으므로 닫기 전에 경보를 만든다.
+            limit = int(config.DOOR_OPEN_LONG_S * 1000)
+            if t0 is not None and now - t0 >= limit and not (ep is not None and ep.active):
+                self._step(dev, "door_open_long", True, now, t0 + limit, f"문 열림 {(now - t0) // 1000}초 지속")
+                ep = self.episodes.get((did, "door_open_long"))
             if ep is not None and ep.active:
                 ep.active, ep.ended_at = False, now            # closed → 구간 끝
 

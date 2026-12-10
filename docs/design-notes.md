@@ -35,7 +35,7 @@
 | stale (door) | 판정 안 함 | 같음 |
 | stale 기준점 | max(마지막 데이터, 다시 online 된 시각, 처음 본 시각) — 서버 수신 시각 | 같음 |
 | 경보 구간 병합 | 끝난 뒤 **60초** 안 재발 = 같은 구간 | `AlertEngine._step` |
-| door_open_long | open 후 closed 없이 **120초** (1초 타이머로 판정) | `AlertEngine.tick` |
+| door_open_long | open 후 closed 없이 **120초** (1초 타이머로 판정. 타이머가 120초 시점을 못 본 채 closed 가 오면 closed 처리 때 경보를 만든다) | `AlertEngine.tick`, `_door` |
 | 경보 임계값 | 온도 ≥ 30.0, CO2 ≥ 2500, 전력 ≥ 600, count > capacity, \|a\| ≥ 2.5 g | `alerts.condition` |
 | 명령 ack 대기 | 최대 **10초** (5초에 같은 cmd_id 로 1회 재전송, 단 상태가 이미 확인되면 생략) | `CommandService._run` |
 | ack 없을 때 state 확인 | 최대 **3초** 더 → 최악 약 13초 < 계약 **15초** | 같음 |
