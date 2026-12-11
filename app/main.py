@@ -152,6 +152,15 @@ async def stats(user: dict = Depends(auth.current_user)):
             "mqtt_connected": S.bridge.connected}
 
 
+@api.get("/info")
+async def info(user: dict = Depends(auth.current_user)):
+    """(계약 밖 추가 API) 대시보드 상단 바 · 임계선 표시용: 학번 · prefix · 경보 임계값 (config 한곳의 값을 그대로)."""
+    return {"student_id": config.STUDENT_ID, "topic_prefix": config.TOPIC_PREFIX,
+            "thresholds": {"temperature": config.TEMP_HIGH, "co2": config.CO2_HIGH, "power": config.POWER_HIGH,
+                           "fall_g": config.FALL_G, "door_open_s": config.DOOR_OPEN_LONG_S},
+            "stale_after_s": {"default": config.STALE_DEFAULT_S, **config.STALE_AFTER_S}}
+
+
 app.include_router(api)
 # API 라우트를 먼저 등록하고, 정적 파일은 맨 마지막에 "/" 로 mount 한다 (API 경로를 가리지 않도록)
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")

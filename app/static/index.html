@@ -1,41 +1,100 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>스마트 캠퍼스 IoT</title>
+<title>Smart Campus IoT · 관제실</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";</script>
 </head>
 <body>
+
+<!-- 로그인 -->
 <section id="login-view" class="login" hidden>
-  <form id="login-form" class="card">
-    <h1>스마트 캠퍼스 IoT</h1>
-    <label>아이디 <input name="username" autocomplete="username" required></label>
-    <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
-    <button type="submit">로그인</button>
-    <p id="login-error" class="error" role="alert"></p>
+  <form id="login-form" class="login-card" novalidate>
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div><h1>Smart Campus IoT</h1><p class="muted">실시간 IoT 관제실</p></div>
+    </div>
+    <label>아이디<input name="username" autocomplete="username" required></label>
+    <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="btn primary" id="login-btn">로그인</button>
+    <p id="login-error" class="form-error" role="alert"></p>
   </form>
 </section>
 
+<!-- 관제실 -->
 <section id="main-view" hidden>
-  <header class="top">
-    <h1>스마트 캠퍼스 IoT</h1>
-    <span id="conn" class="pill">연결 중…</span>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Smart Campus IoT <span class="muted">관제실</span></h1></div>
+    <span class="tag mono" title="MQTT 토픽 prefix"><span class="muted">prefix</span> <b id="prefix">—</b></span>
+    <span class="tag mono" title="학번"><span class="muted">학번</span> <b id="student">—</b></span>
+    <span class="conn" id="conn" data-state="connecting" title="SSE 연결 상태"><i></i><b>연결 중</b></span>
     <span class="spacer"></span>
-    <span id="who"></span>
-    <button id="logout" class="ghost">로그아웃</button>
+    <time id="clock" class="mono"></time>
+    <span class="who"><span id="who-name"></span><span id="who-role" class="role"></span></span>
+    <button id="theme" class="btn icon" type="button" title="라이트/다크 전환" aria-label="테마 전환"></button>
+    <button id="logout" class="btn ghost" type="button">로그아웃</button>
   </header>
+
+  <section class="kpis" aria-label="요약">
+    <div class="kpi"><span class="k-label">전체 기기</span><b id="k-total">–</b><span class="k-sub" id="k-rooms"></span></div>
+    <div class="kpi ok"><span class="k-label"><i class="dot"></i>online</span><b id="k-online">–</b><span class="k-sub">정상 수신</span></div>
+    <div class="kpi warn"><span class="k-label"><i class="dot"></i>stale</span><b id="k-stale">–</b><span class="k-sub">데이터 끊김</span></div>
+    <div class="kpi bad"><span class="k-label"><i class="dot"></i>offline</span><b id="k-offline">–</b><span class="k-sub">연결 끊김</span></div>
+    <div class="kpi"><span class="k-label">경보 (최근 1시간)</span><b id="k-alerts">–</b><span class="k-sub" id="k-alerts-total"></span></div>
+    <div class="kpi"><span class="k-label">수신 메시지/초</span><b id="k-rate">–</b><span class="k-sub">SSE reading · 10초 평균</span></div>
+  </section>
+
   <main class="layout">
-    <div>
-      <h2>공간별 현황</h2>
-      <div id="rooms" class="rooms"></div>
+    <div class="col-main">
+      <section class="panel">
+        <header class="panel-h"><h2>공간별 현황</h2><span class="muted" id="rooms-sub"></span></header>
+        <div id="rooms" class="rooms"></div>
+      </section>
+
+      <section class="panel">
+        <header class="panel-h">
+          <h2>실시간 차트</h2>
+          <select id="chart-series" aria-label="기기와 측정값"></select>
+          <select id="chart-window" aria-label="기간">
+            <option value="5">최근 5분</option>
+            <option value="15" selected>최근 15분</option>
+            <option value="30">최근 30분</option>
+          </select>
+          <span class="spacer"></span>
+          <span id="chart-now" class="chart-now mono"></span>
+        </header>
+        <div class="chart-box"><canvas id="chart"></canvas></div>
+        <footer class="legend"><span class="lg-line"></span>측정값<span class="lg-dash"></span>경보 임계 <span id="chart-th" class="mono"></span></footer>
+      </section>
+
+      <section class="panel">
+        <header class="panel-h"><h2>기기 상태</h2><span class="muted" id="table-sub"></span></header>
+        <div class="table-wrap">
+          <table class="devtable">
+            <thead><tr><th>기기</th><th>종류</th><th>방</th><th>상태</th><th>마지막 수신</th><th>최신값</th></tr></thead>
+            <tbody id="devrows"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
-    <aside>
-      <h2>경보 <span id="alert-count" class="muted"></span></h2>
-      <ul id="alerts" class="alerts"></ul>
+
+    <aside class="col-side">
+      <section class="panel" id="vent-panel" hidden>
+        <header class="panel-h"><h2>환기 제어</h2><span class="role manager">manager</span></header>
+        <div id="vents" class="vents"></div>
+      </section>
+      <section class="panel alerts-panel">
+        <header class="panel-h"><h2>경보 타임라인</h2><span class="muted" id="alerts-sub"></span></header>
+        <ol id="alerts" class="timeline"></ol>
+      </section>
     </aside>
   </main>
 </section>
-<script src="/app.js"></script>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script type="module" src="/js/main.js"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ import secrets
 import time
 
 TOPIC_PREFIX = os.environ.get("TOPIC_PREFIX", "").strip().strip("/")
+STUDENT_ID = os.environ.get("STUDENT_ID", "").strip()     # 대시보드 표시용 (/api/v1/info)
 MQTT_HOST = os.environ.get("MQTT_HOST", "mosquitto")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
 MQTT_USER = os.environ.get("MQTT_USER", "bridge")
