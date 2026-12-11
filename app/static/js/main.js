@@ -583,7 +583,7 @@ async function boot() {
     return;
   }
   booted = true;
-  Object.assign(dirty, { structure: true, values: true, kpi: true, chart: true, sparksAll: true });
+  Object.assign(dirty, { structure: true, values: true, kpi: true, chart: true, sparksAll: true, alerts: true });  // 경보 0건이어도 빈 목록 안내를 그린다
   connectSSE();
   fillHistory();
 }
@@ -640,4 +640,5 @@ setInterval(everySecond, 1000);
 setInterval(resync, RESYNC_MS);
 everySecond();
 requestAnimationFrame(frame);
+window.__dashboardReady = true;
 if (session.token) boot(); else $("#login-view").hidden = false;
