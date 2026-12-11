@@ -1,6 +1,7 @@
 :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2430; --muted:#6b7280; --line:#e3e6eb;
         --ok:#1a7f4b; --warn:#b26a00; --bad:#c0362c; --accent:#2457c5; }
 * { box-sizing: border-box; }
+[hidden] { display:none !important; }   /* .login 의 display:grid 가 hidden 속성을 덮어쓰지 않게 */
 body { margin:0; font:15px/1.45 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; background:var(--bg); color:var(--ink); }
 h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:18px 0 10px; }
 button { font:inherit; border:0; border-radius:6px; padding:6px 12px; background:var(--accent); color:#fff; cursor:pointer; }

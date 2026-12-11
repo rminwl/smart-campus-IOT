@@ -13,6 +13,7 @@ let role = sessionStorage.getItem("role");
 let es = null;
 const devices = new Map();   // device_id → {device_id, type, room, status, last_seen, data}
 const alertIds = new Set();
+const cmdMsg = new Map();    // device_id → 마지막 명령 결과 문구 (행을 다시 그려도 남도록)
 
 async function api(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers: { "Content-Type": "application/json",
@@ -55,6 +56,22 @@ async function start() {
     render();
   } catch (err) { return; }
   connect();
+  fillFromDb();
+}
+
+// 앱 재시작 직후에는 서버 메모리에 마지막 값이 없다. 값을 드물게 보내는 기기(door · vent)가
+// "데이터 없음"으로 오래 남지 않도록, 그런 기기만 DB 에 저장된 최근 10분 중 마지막 값으로 채운다.
+async function fillFromDb() {
+  const from = Date.now() - 10 * 60 * 1000;
+  await Promise.all([...devices.values()].filter((d) => !d.data).map(async (d) => {
+    try {
+      const r = await api(`/readings?device_id=${encodeURIComponent(d.device_id)}&from=${from}&limit=10000`);
+      const last = r.items.reduce((a, b) => (!a || b.received_at > a.received_at ? b : a), null);
+      if (!last || d.data) return;          // 그사이 SSE 로 새 값이 왔으면 그대로 둔다
+      d.data = last.data; d.last_seen = Math.max(d.last_seen || 0, last.received_at);
+      renderDevice(d);
+    } catch (err) { /* 실시간 값이 오면 채워진다 */ }
+  }));
 }
 
 // ---------- 실시간 (SSE) ----------
@@ -131,7 +148,7 @@ function fillRow(row, d) {
   row.append(v, el("span", "seen", ago(d.last_seen)));
   if (d.type === "vent" && role === "manager") {
     const ctl = el("div", "ctl");
-    const msg = el("span");
+    const msg = el("span", null, cmdMsg.get(d.device_id) || "");
     ["on", "off"].forEach((action) => {
       const b = el("button", action === "off" ? "ghost" : "", action === "on" ? "환기 켜기" : "환기 끄기");
       b.onclick = () => sendCommand(d, action, ctl, msg);
@@ -158,9 +175,11 @@ async function sendCommand(d, action, ctl, msg) {
     let r;
     try { r = await send(); } catch (err) { if (err instanceof TypeError) r = await send(); else throw err; }
     const label = { acked: "완료(ack)", state_confirmed: "완료(상태 확인)", failed: "실패" }[r.result] || r.result;
-    msg.textContent = `${label} → ${r.state}`;
-  } catch (err) { msg.textContent = `오류: ${err.message}`; }
+    cmdMsg.set(d.device_id, `${label} → ${r.state} (${new Date().toLocaleTimeString()})`);
+  } catch (err) { cmdMsg.set(d.device_id, `오류: ${err.message}`); }
   ctl.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  msg.textContent = cmdMsg.get(d.device_id);
+  renderDevice(d);   // 응답을 기다리는 동안 건너뛴 새 값 반영 (문구는 cmdMsg 에서 다시 그려진다)
 }
 
 function addAlert(a, live) {
@@ -175,5 +194,20 @@ function addAlert(a, live) {
 
 setInterval(() => { document.querySelectorAll(".dev").forEach((row) => {
   const d = devices.get(row.id.slice(4)); if (d) row.querySelector(".seen").textContent = ago(d.last_seen); }); }, 5000);
+
+// imu 는 서버가 SSE 로 보내지 않으므로(초당 5건) 10초마다 /latest 로 마지막 수신 시각 · 값 · 상태를 맞춘다.
+// SSE 재연결 사이에 놓친 이벤트도 여기서 보정된다.
+setInterval(async () => {
+  if (!token || $("#main-view").hidden) return;
+  try {
+    (await api("/latest")).forEach((x) => {
+      const d = devices.get(x.device_id);
+      if (!d) { devices.set(x.device_id, x); render(); return; }
+      d.status = x.status;
+      if (x.last_seen && (!d.last_seen || x.last_seen > d.last_seen)) { d.last_seen = x.last_seen; if (x.data) d.data = x.data; }
+      renderDevice(d);
+    });
+  } catch (err) { /* 다음 주기에 다시 */ }
+}, 10000);
 
 if (token) start(); else { $("#login-view").hidden = false; }
