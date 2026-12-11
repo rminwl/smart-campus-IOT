@@ -52,8 +52,27 @@
   <main class="layout">
     <div class="col-main">
       <section class="panel">
-        <header class="panel-h"><h2>공간별 현황</h2><span class="muted" id="rooms-sub"></span></header>
+        <header class="panel-h">
+          <h2>공간별 현황</h2><span class="muted" id="rooms-sub"></span>
+          <span class="spacer"></span>
+          <button id="v3-reset" class="btn small-btn" type="button" hidden>시점 초기화</button>
+          <div class="seg" role="tablist" aria-label="보기 방식">
+            <button type="button" role="tab" data-view="cards" aria-selected="true">카드</button>
+            <button type="button" role="tab" data-view="3d" aria-selected="false">3D</button>
+          </div>
+        </header>
         <div id="rooms" class="rooms"></div>
+        <div id="view3d" class="view3d" hidden>
+          <div id="v3-canvas" class="v3-canvas"></div>
+          <div id="v3-tip" class="v3-tip mono" hidden></div>
+          <div id="v3-msg" class="v3-msg muted"></div>
+          <div class="v3-legend">
+            <span><i class="sw floor"></i>바닥색 = 온도</span><span><i class="sw haze"></i>안개 = CO₂</span>
+            <span><i class="sw person"></i>사람 수 = 재실 인원</span><span><i class="sw wearer"></i>imu 착용자 (낙상 시 쓰러짐)</span>
+            <span><i class="sw fan"></i>팬 회전 = 환기 ON</span><span><i class="sw led"></i>LED = 기기 상태</span>
+            <span class="muted">사람의 위치 · 움직임은 인원수에 맞춘 연출입니다 · 드래그 회전, 휠 확대</span>
+          </div>
+        </div>
       </section>
 
       <section class="panel">
@@ -97,6 +116,8 @@
 </section>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
+<!-- three.js 는 저장소의 vendor 에서만 불러온다 (외부 CDN 없음). import map 은 모듈 스크립트보다 먼저 있어야 한다 -->
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
 <script type="module" src="/js/main.js"></script>
 <!-- 스크립트가 못 뜨면(요청 실패 · 오래된 캐시) 빈 화면 대신 안내를 보인다 -->
 <script>setTimeout(() => { if (!window.__dashboardReady) document.getElementById("boot-error").hidden = false; }, 4000);</script>

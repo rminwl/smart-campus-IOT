@@ -586,13 +586,54 @@ async function boot() {
   Object.assign(dirty, { structure: true, values: true, kpi: true, chart: true, sparksAll: true, alerts: true });  // 경보 0건이어도 빈 목록 안내를 그린다
   connectSSE();
   fillHistory();
+  setView(localStorage.getItem("view") === "3d" ? "3d" : "cards");
 }
+
+// ───────── 3D 뷰 (three.js 는 3D 탭을 처음 열 때만 불러온다) ─────────
+let scene3d = null, scene3dLoading = null;
+async function setView(v) {
+  localStorage.setItem("view", v);
+  for (const b of document.querySelectorAll(".seg [data-view]")) b.setAttribute("aria-selected", String(b.dataset.view === v));
+  const is3d = v === "3d";
+  $("#rooms").hidden = is3d;
+  $("#view3d").hidden = !is3d;
+  $("#v3-reset").hidden = !is3d;
+  if (!is3d) { if (scene3d) scene3d.setActive(false); return; }
+  if (!scene3d) {
+    const msg = $("#v3-msg");
+    msg.textContent = "3D 뷰를 불러오는 중…";
+    try {
+      scene3dLoading = scene3dLoading || import("./scene3d.js");
+      const mod = await scene3dLoading;
+      if (scene3d || !booted) return;
+      scene3d = mod.createScene3D($("#v3-canvas"), {
+        tipEl: $("#v3-tip"),
+        describe: (id) => { const d = store.devices.get(id); return d ? `${d.device_id} (${TYPE_LABEL[d.type] || d.type} · ${d.room}) · ${d.status} · ${summary(d)} · ${ago(d.last_seen)}` : id; },
+        canControl: () => session.role === "manager",
+        ventPending: (id) => !!(ventUi.get(id) || {}).pending,
+        onVentClick: (id) => {
+          if (session.role !== "manager") { toast("환기장치 제어", "manager 만 켜고 끌 수 있습니다", "warn", "fan"); return; }
+          sendVent(id);
+        },
+      });
+      msg.textContent = "";
+    } catch (e) {
+      scene3dLoading = null;
+      msg.textContent = `3D 뷰를 불러오지 못했습니다: ${e.message}. 카드 보기는 그대로 쓸 수 있습니다.`;
+      return;
+    }
+  }
+  if (localStorage.getItem("view") === "3d") scene3d.setActive(true);
+}
+for (const b of document.querySelectorAll(".seg [data-view]")) b.addEventListener("click", () => setView(b.dataset.view));
+$("#v3-reset").addEventListener("click", () => scene3d && scene3d.resetView());
 
 function logout(message) {
   booted = false;
   clearTimeout(retryTimer);
   if (es) { es.close(); es = null; }
   failures = 0; backoff = 1000;
+  if (scene3d) { scene3d.dispose(); scene3d = null; }
   session.clear();
   $("#main-view").hidden = true;
   $("#login-view").hidden = false;
@@ -628,6 +669,7 @@ $("#theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   localStorage.setItem("theme", next);
   readTheme(); applyThemeIcon();
+  if (scene3d) scene3d.refreshTheme();
   dirty.chart = dirty.sparksAll = true;
 });
 $("#chart-series").addEventListener("change", () => { dirty.chart = true; });
@@ -641,4 +683,5 @@ setInterval(resync, RESYNC_MS);
 everySecond();
 requestAnimationFrame(frame);
 window.__dashboardReady = true;
+window.__scene3d = () => scene3d;          // 점검용 (콘솔에서 __scene3d().stats())
 if (session.token) boot(); else $("#login-view").hidden = false;

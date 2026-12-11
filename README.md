@@ -90,4 +90,5 @@ sim(기기 9대) ──MQTT──> mosquitto(내부 1883, 계정+ACL) ──MQTT
 | 인증 · 인가 (401 / 403) | `app/auth.py` `verify`, `current_user`, `require_manager` |
 | REST 라우트 | `app/main.py` |
 | 대시보드 (관제실) | `app/static/index.html`, `style.css`, `js/main.js`(SSE · 화면), `js/store.js`(시계열 버퍼 · 임계 판정), `js/charts.js`(Canvas 차트), `js/api.js`. 외부 CDN 없음 |
+| 3D 뷰 | `app/static/js/scene3d.js` (three.js). 라이브러리는 `app/static/vendor/three/` (r187, MIT, 원본 그대로) 를 import map 으로 불러오고, 3D 탭을 처음 열 때만 읽는다 |
 | 대시보드용 추가 API (계약 밖, GET) | `app/main.py` `info`(학번 · prefix · 임계값), `latest`(기기별 마지막 값), `stats` |
