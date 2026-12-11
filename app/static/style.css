@@ -233,9 +233,9 @@ select { font: inherit; font-size: 12px; color: var(--ink); background: var(--pa
 .v3-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 11px; color: var(--muted); }
 .v3-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.sw.floor { background: linear-gradient(90deg, #2f6fd1, #c9892a, var(--bad)); width: 22px; }
-.sw.haze { background: #c9b458; opacity: .6; }
+.sw.heat { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, #e08a1e 0%, rgba(224,138,30,.45) 55%, transparent 72%); }
+.sw.haze { background: radial-gradient(circle, #e3c341 30%, transparent 32%) 0 0 / 4px 4px; width: 16px; }
 .sw.person { background: #8fa3bd; border-radius: 50%; }
 .sw.wearer { background: #f08a24; border-radius: 50%; }
-.sw.fan { background: var(--accent); }
+.sw.fan { background: var(--accent); box-shadow: 0 0 0 2px var(--ok-bg); }
 .sw.led { background: var(--ok); border-radius: 50%; box-shadow: 6px 0 0 var(--warn), 12px 0 0 var(--bad); margin-right: 12px; }

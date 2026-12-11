@@ -9,6 +9,8 @@ import {
 } from "./store.js";
 import { sparkline, lineChart, readTheme } from "./charts.js";
 
+// 정적 파일 버전: 바꿔 배포하면 index.html · main.js · scene3d.js 의 주소가 달라져 브라우저가 새로 받는다
+const ASSET_V = "20261211-3d2";
 const $ = (s, root = document) => root.querySelector(s);
 
 function h(tag, attrs = {}, ...kids) {
@@ -603,7 +605,7 @@ async function setView(v) {
     const msg = $("#v3-msg");
     msg.textContent = "3D 뷰를 불러오는 중…";
     try {
-      scene3dLoading = scene3dLoading || import("./scene3d.js");
+      scene3dLoading = scene3dLoading || import(`./scene3d.js?v=${ASSET_V}`);   // 버전 붙여 옛 캐시를 피한다
       const mod = await scene3dLoading;
       if (scene3d || !booted) return;
       scene3d = mod.createScene3D($("#v3-canvas"), {

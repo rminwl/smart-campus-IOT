@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart Campus IoT · 관제실</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=20261211-3d2">
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";</script>
 </head>
 <body>
@@ -67,7 +67,7 @@
           <div id="v3-tip" class="v3-tip mono" hidden></div>
           <div id="v3-msg" class="v3-msg muted"></div>
           <div class="v3-legend">
-            <span><i class="sw floor"></i>바닥색 = 온도</span><span><i class="sw haze"></i>안개 = CO₂</span>
+            <span><i class="sw heat"></i>바닥의 원 = 온도 센서 값 (파랑 18℃ · 초록 25℃ · 빨강 30℃, 넘으면 테두리 깜빡임)</span><span><i class="sw haze"></i>떠다니는 입자 = CO₂ (많을수록 높음)</span>
             <span><i class="sw person"></i>사람 수 = 재실 인원</span><span><i class="sw wearer"></i>imu 착용자 (낙상 시 쓰러짐)</span>
             <span><i class="sw fan"></i>팬 회전 = 환기 ON</span><span><i class="sw led"></i>LED = 기기 상태</span>
             <span class="muted">사람의 위치 · 움직임은 인원수에 맞춘 연출입니다 · 드래그 회전, 휠 확대</span>
@@ -118,7 +118,7 @@
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <!-- three.js 는 저장소의 vendor 에서만 불러온다 (외부 CDN 없음). import map 은 모듈 스크립트보다 먼저 있어야 한다 -->
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
-<script type="module" src="/js/main.js"></script>
+<script type="module" src="/js/main.js?v=20261211-3d2"></script>
 <!-- 스크립트가 못 뜨면(요청 실패 · 오래된 캐시) 빈 화면 대신 안내를 보인다 -->
 <script>setTimeout(() => { if (!window.__dashboardReady) document.getElementById("boot-error").hidden = false; }, 4000);</script>
 </body>
